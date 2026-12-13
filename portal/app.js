@@ -48,12 +48,46 @@ $('login').onsubmit = event => {
     }
   });
 };
+$('reset-password').onclick = () => action($('reset-password'), async () => {
+  const email = $('email').value.trim();
+  if (!email || !$('email').checkValidity()) throw Error('Enter your account email first.');
+  const redirect = encodeURIComponent(location.origin);
+  await req('/auth/v1/recover?redirect_to=' + redirect, {
+    method: 'POST', headers: jsonHeaders, body: JSON.stringify({email})
+  });
+  status('If this email has a Studio account, check your inbox for the password reset link.');
+});
+$('recovery').onsubmit = event => {
+  event.preventDefault();
+  action(event.submitter, async () => {
+    const password = $('new-password').value;
+    if (password !== $('confirm-password').value) throw Error('The two passwords must match.');
+    await req('/auth/v1/user', {
+      method: 'PUT', headers: jsonHeaders, body: JSON.stringify({password})
+    });
+    try {
+      await req('/auth/v1/logout?scope=local', {method: 'POST'});
+    } catch {
+      // Discard the recovery session even if network sign-out fails.
+    }
+    token = null;
+    event.target.reset();
+    $('recovery').hidden = true;
+    $('login').hidden = false;
+    status('Password saved. Use Sign in with your new password.');
+  });
+};
 $('send-code').onclick=()=>action($('send-code'),async()=>{const email=$('email').value.trim();if(!email||!$('email').checkValidity())throw Error('Enter a valid email address.');await req('/auth/v1/otp?redirect_to='+encodeURIComponent(location.origin),{method:'POST',headers:jsonHeaders,body:JSON.stringify({email,create_user:false})});$('otp').hidden=false;status('Check your email for a sign-in link or code.');});
 $('otp').onsubmit=e=>{e.preventDefault();action(e.submitter||e.target.querySelector('button[type="submit"],button:not([type])'),async()=>{await signedIn(await req('/auth/v1/verify',{method:'POST',headers:jsonHeaders,body:JSON.stringify({email:$('email').value.trim(),token:$('code').value.trim(),type:'email'})}).then(r=>r.json()));});};
 $('logout').onclick=()=>action($('logout'),async()=>{try{await req('/auth/v1/logout',{method:'POST'});}finally{token=null;location.reload();}});
 // Remove credentials from the address before configuration or other requests.
 const hash=new URLSearchParams(location.hash.slice(1)),access=hash.get('access_token');if(location.hash)history.replaceState(null,'',location.pathname+location.search);
-try{cfg=await fetch('/config.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Portal configuration is unavailable.');return r.json();});base=new URL(cfg.url);if(base.protocol!=='https:'||!cfg.key)throw Error('Portal configuration is incomplete.');if(access){token=access;const u=await req('/auth/v1/user').then(r=>r.json());await signedIn({access_token:access,user:u});}else if(hash.has('error_description'))status(hash.get('error_description'),'error');}catch(e){if(!$('dashboard').hidden){status(e.message,'error');}else{token=null;status(e.message,'error');}}
+try{cfg=await fetch('/config.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Portal configuration is unavailable.');return r.json();});base=new URL(cfg.url);if(base.protocol!=='https:'||!cfg.key)throw Error('Portal configuration is incomplete.');if(access){token=access;const u=await req('/auth/v1/user').then(r=>r.json());if(hash.get('type')==='recovery'){
+  $('email').value=u.email||'';
+  $('login').hidden=true;
+  $('recovery').hidden=false;
+  $('new-password').focus();
+}else await signedIn({access_token:access,user:u});}else if(hash.has('error_description'))status(hash.get('error_description'),'error');}catch(e){if(!$('dashboard').hidden){status(e.message,'error');}else{token=null;status(e.message,'error');}}
 
 async function lifecycle(examId, operation, payload = {}) {
   const response = await rest('rpc/ts_lifecycle', '', {
