@@ -6,3 +6,5 @@ __pycache__/
 *.bundle
 *.sqlite
 *.sqlite-*
+local-reviewed/
+dist/

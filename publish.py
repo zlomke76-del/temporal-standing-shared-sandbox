@@ -1,14 +1,21 @@
 """Publish a consistent snapshot and explicit process evidence, never overwrite."""
-import argparse, pathlib, json, shutil, tempfile, os, fcntl, re, datetime
+import argparse, pathlib, json, shutil, tempfile, os, re, datetime
 from evidence import capture, sha
+
+from contextlib import contextmanager
+@contextmanager
+def publication_lock(private):
+    lock=private/'publish.lockdir'
+    lock.mkdir()
+    try: yield
+    finally: lock.rmdir()
 
 def publish(root, run, name, db, logs=()):
     root=pathlib.Path(root).resolve()
     if run not in ('A','B','C','D') or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',name): raise ValueError('Invalid checkpoint')
     public=root/'published'; private=root/'private'; public.mkdir(exist_ok=True); private.mkdir(exist_ok=True)
     # Capture in private sibling staging: never expose partial evidence.
-    with (private/'publish.lock').open('a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX)
+    with publication_lock(private):
         target=public/run/name
         if target.exists(): raise FileExistsError(target)
         target.parent.mkdir(exist_ok=True,mode=0o755); target.parent.chmod(0o755)
