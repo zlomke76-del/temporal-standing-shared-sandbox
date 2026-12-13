@@ -1,0 +1,50 @@
+services:
+  operator:
+    build:
+      context: .
+      target: operator
+    user: "${OPERATOR_UID:-1000}:${OPERATOR_GID:-1000}"
+    init: true
+    network_mode: none
+    volumes:
+      - ./state:/state
+      - ./secrets/receiver.bundle:/input/receiver.bundle:ro
+    environment:
+      HOME: /state/private
+    restart: "no"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  reader:
+    build:
+      context: .
+      target: reader
+    environment:
+      EVIDENCE_ROOT: /evidence
+      TIM_PASSWORD_FILE: /run/secrets/tim_password
+      JASON_PASSWORD_FILE: /run/secrets/jason_password
+      BIND_HOST: 0.0.0.0
+    volumes:
+      - ./state/published:/evidence:ro
+      - ./secrets/tim_password:/run/secrets/tim_password:ro
+      - ./secrets/jason_password:/run/secrets/jason_password:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [front]
+    restart: unless-stopped
+  proxy:
+    image: caddy:2
+    environment:
+      SANDBOX_DOMAIN: ${SANDBOX_DOMAIN:?Set SANDBOX_DOMAIN in .env}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [front]
+    restart: unless-stopped
+networks:
+  front:
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,7 @@
+.git
+.env
+state
+secrets
+__pycache__
+*.bundle
+*.sqlite

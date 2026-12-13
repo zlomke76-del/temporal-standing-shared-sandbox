@@ -1,0 +1,8 @@
+.env
+state/
+secrets/
+__pycache__/
+*.pyc
+*.bundle
+*.sqlite
+*.sqlite-*
