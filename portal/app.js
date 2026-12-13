@@ -82,7 +82,22 @@ $('otp').onsubmit=e=>{e.preventDefault();action(e.submitter||e.target.querySelec
 $('logout').onclick=()=>action($('logout'),async()=>{try{await req('/auth/v1/logout',{method:'POST'});}finally{token=null;location.reload();}});
 // Remove credentials from the address before configuration or other requests.
 const hash=new URLSearchParams(location.hash.slice(1)),access=hash.get('access_token');if(location.hash)history.replaceState(null,'',location.pathname+location.search);
-try{cfg=await fetch('/config.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Portal configuration is unavailable.');return r.json();});base=new URL(cfg.url);if(base.protocol!=='https:'||!cfg.key)throw Error('Portal configuration is incomplete.');if(access){token=access;const u=await req('/auth/v1/user').then(r=>r.json());if(hash.get('type')==='recovery'){
+try{cfg=await fetch('/config.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Portal configuration is unavailable.');return r.json();});base=new URL(cfg.url);if(base.protocol!=='https:'||!cfg.key)throw Error('Portal configuration is incomplete.');const inviteToken=hash.get('studio_invite'),inviteType=hash.get('type');
+if(inviteToken && ['invite','email'].includes(inviteType)){
+  $('login').hidden=true;
+  const invitation=$('accept-invitation');
+  invitation.hidden=false;
+  invitation.onsubmit=event=>{
+    event.preventDefault();
+    action(event.submitter,async()=>{
+      const session=await req('/auth/v1/verify',{
+        method:'POST',headers:jsonHeaders,body:JSON.stringify({token_hash:inviteToken,type:inviteType})
+      }).then(r=>r.json());
+      invitation.hidden=true;
+      await signedIn(session);
+    });
+  };
+}else if(access){token=access;const u=await req('/auth/v1/user').then(r=>r.json());if(hash.get('type')==='recovery'){
   $('email').value=u.email||'';
   $('login').hidden=true;
   $('recovery').hidden=false;
