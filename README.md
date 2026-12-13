@@ -21,6 +21,10 @@ Set these Vercel **Production** environment variables, then redeploy.
 
 Use the same email and password in the portal and click **Sign in as administrator**. This uses Supabase password authentication to obtain the usual session and requires trusted `ts_admin` app metadata. It sends no email and uses no Supabase service secret. The environment variables configure the administrator sign-in route. They do not create a Supabase account or change its password. For an account without a password, configure one in Supabase Auth first. This sign-in addition requires no further schema migration after the lifecycle migration.
 
+### Forgot your Studio password
+
+Enter your email and click **Forgot password?**. Open the Supabase recovery link, set and confirm your new password, then use **Sign in**. A confirmed account with `ts_admin` already enters as an administrator through this button. Supabase must allow the Production Studio origin as an Auth redirect and its recovery email must deliver successfully. To continue using the dedicated administrator button, update `TS_ADMIN_PASSWORD` to the new password and redeploy.
+
 ## Administer an examination
 
 1. Create the examination, enter its scope, and authorize the reviewer. Confirm that the reviewer can sign in, open the correct examination, and has no access to unrelated examinations.
