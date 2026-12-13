@@ -29,8 +29,8 @@ def publish(root, run, name, db, logs=()):
             files=sorted(p for p in out.iterdir() if p.name!='SHA256SUMS')
             (out/'SHA256SUMS').write_text(''.join(f'{sha(p)}  {p.name}\n' for p in files))
             for p in out.iterdir(): p.chmod(0o444)
-            out.chmod(0o555)
             os.rename(out,target)
+            target.chmod(0o555)
         return target
 if __name__=='__main__':
     p=argparse.ArgumentParser(); p.add_argument('root'); p.add_argument('run'); p.add_argument('checkpoint'); p.add_argument('db'); p.add_argument('logs',nargs='*'); a=p.parse_args(); print(publish(a.root,a.run,a.checkpoint,a.db,a.logs))

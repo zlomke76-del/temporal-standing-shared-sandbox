@@ -29,7 +29,7 @@ $$;
 revoke all on all functions in schema ts_private from public;
 grant execute on all functions in schema ts_private to authenticated;
 -- The one-time owner bootstrap is the already verified existing Tim account.
-create policy ts_exam_create on public.ts_examinations for insert to authenticated with check(owner_id=auth.uid() and auth.uid()='a0daa598-fb37-4a67-9bad-01a7e3c015c4'::uuid);
+create policy ts_exam_create on public.ts_examinations for insert to authenticated with check(owner_id=auth.uid() and (auth.jwt()->'app_metadata'->>'ts_admin')='true');
 create policy ts_exam_read on public.ts_examinations for select to authenticated using(ts_private.can_read(id));
 create policy ts_member_read on public.ts_members for select to authenticated using(ts_private.owns(examination_id));
 create policy ts_member_add on public.ts_members for insert to authenticated with check(ts_private.owns(examination_id));
