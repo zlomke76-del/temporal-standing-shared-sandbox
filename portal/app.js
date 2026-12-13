@@ -32,7 +32,22 @@ $('invite').onsubmit=e=>{
 };
 $('copy-id').onclick=()=>action($('copy-id'),async()=>{await navigator.clipboard.writeText(exam.id);status('Examination identifier copied.');});$('refresh').onclick=()=>action($('refresh'),refresh);
 async function signedIn(data){token=data.access_token;user=data.user;$('password').value='';$('auth').hidden=true;$('logout').hidden=false;$('dashboard').hidden=false;$('account-email').textContent=user.email||'Signed in';$('account-role').textContent=canCreate()?'Administrator':'Researcher';home();await loadExams();}
-$('login').onsubmit=e=>{e.preventDefault();action(e.submitter||e.target.querySelector('button[type="submit"],button:not([type])'),async()=>{await signedIn(await req('/auth/v1/token?grant_type=password',{method:'POST',headers:jsonHeaders,body:JSON.stringify({email:$('email').value.trim(),password:$('password').value})}).then(r=>r.json()));});};
+$('login').onsubmit = event => {
+  event.preventDefault();
+  const button = event.submitter || event.target.querySelector('.primary');
+  action(button, async () => {
+    const body = JSON.stringify({email: $('email').value.trim(), password: $('password').value});
+    if (button.id === 'admin-login') {
+      const response = await fetch('/api/admin-login', {method: 'POST', headers: jsonHeaders, body});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw Error(data.message || 'Admin sign-in is unavailable.');
+      await signedIn(data);
+    } else {
+      const response = await req('/auth/v1/token?grant_type=password', {method:'POST', headers:jsonHeaders, body});
+      await signedIn(await response.json());
+    }
+  });
+};
 $('send-code').onclick=()=>action($('send-code'),async()=>{const email=$('email').value.trim();if(!email||!$('email').checkValidity())throw Error('Enter a valid email address.');await req('/auth/v1/otp?redirect_to='+encodeURIComponent(location.origin),{method:'POST',headers:jsonHeaders,body:JSON.stringify({email,create_user:false})});$('otp').hidden=false;status('Check your email for a sign-in link or code.');});
 $('otp').onsubmit=e=>{e.preventDefault();action(e.submitter||e.target.querySelector('button[type="submit"],button:not([type])'),async()=>{await signedIn(await req('/auth/v1/verify',{method:'POST',headers:jsonHeaders,body:JSON.stringify({email:$('email').value.trim(),token:$('code').value.trim(),type:'email'})}).then(r=>r.json()));});};
 $('logout').onclick=()=>action($('logout'),async()=>{try{await req('/auth/v1/logout',{method:'POST'});}finally{token=null;location.reload();}});
