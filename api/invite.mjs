@@ -38,20 +38,20 @@ export default async function handler(req, res) {
           body: JSON.stringify({type,email})
         });
       };
+      let verificationType = 'invite';
       let generated = await generate('invite');
       let data = await generated.json();
       if (!generated.ok && ['email_exists', 'user_already_exists'].includes(data.error_code || data.code)) {
+        verificationType = 'email';
         generated = await generate('magiclink');
         data = await generated.json();
       }
-      if (!generated.ok || !data.action_link) {
+      if (!generated.ok || typeof data.hashed_token !== 'string' ||
+          !/^[A-Za-z0-9_-]{32,256}$/.test(data.hashed_token)) {
         return res.status(502).json({message: 'Supabase could not prepare the reviewer link. Reviewer access is saved.'});
       }
-      const link = new URL(data.action_link);
-      if (link.origin !== base.origin || link.pathname !== '/auth/v1/verify' ||
-          new URL(link.searchParams.get('redirect_to')).href !== redirect.href) {
-        return res.status(502).json({message: 'Supabase returned an unexpected invitation redirect. Reviewer access is saved.'});
-      }
+      const link = new URL(redirect);
+      link.hash = new URLSearchParams({studio_invite: data.hashed_token, type: verificationType}).toString();
       const sent = await fetch('https://api.resend.com/emails', {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
         headers: {Authorization: 'Bearer ' + TS_RESEND_API_KEY, 'Content-Type': 'application/json'},
