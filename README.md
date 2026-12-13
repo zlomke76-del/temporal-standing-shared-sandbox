@@ -10,6 +10,17 @@ This package administers the shared SQLite receiver examination using the existi
 4. Confirm that the existing Supabase Auth email configuration can deliver to the intended reviewer. A new reviewer receives an invite, while a confirmed account receives a sign-in link or code. Inviting and resending use the same scoped authorization. If an email request fails, the membership remains authorized and the owner can resend or revoke it. No global signup change is needed. Auth provider rate limits and delivery still apply.
 5. Deploy to existing Vercel using `node build.mjs`. Remove the old tracked receiver ZIP and `portal/1` if they still exist in the Git tree. Keep the receiver package outside Git. Repository history and previously downloaded copies retain any bytes already shared.
 
+## Administrator password sign-in
+
+Set these Vercel **Production** environment variables, then redeploy.
+
+| Variable | Value |
+| --- | --- |
+| `TS_ADMIN_EMAIL` | Email of the existing confirmed Studio administrator in Supabase Auth |
+| `TS_ADMIN_PASSWORD` | That account's Supabase Auth password. Store it as a sensitive server-only variable. |
+
+Use the same email and password in the portal and click **Sign in as administrator**. This uses Supabase password authentication to obtain the usual session and requires trusted `ts_admin` app metadata. It sends no email and uses no Supabase service secret. The environment variables configure the administrator sign-in route. They do not create a Supabase account or change its password. For an account without a password, configure one in Supabase Auth first. This sign-in addition requires no further schema migration after the lifecycle migration.
+
 ## Administer an examination
 
 1. Create the examination, enter its scope, and authorize the reviewer. Confirm that the reviewer can sign in, open the correct examination, and has no access to unrelated examinations.
