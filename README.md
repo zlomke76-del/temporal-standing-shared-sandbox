@@ -37,3 +37,26 @@ Enter your email and click **Forgot password?**. Open the Supabase recovery link
 ## Verification
 
 Run `python -m unittest discover -s tests -p test_infrastructure.py` for the local tooling and `python tests/test_portal_browser.py` with Playwright and a working Chromium for the mocked portal smoke test. Before using formal evidence, exercise a disposable examination with an owner, reviewer and unrelated account. Check reviewer isolation, revocation, stale freeze approval rejection, blocked uploads before freeze and after review opens, sealed findings visibility, and closure. Use synthetic evidence only for setup checks. Supabase service administrators retain database access. The application records actions under the authenticated account and does not produce cryptographic signatures or an external timestamp.
+
+## Authenticated rehearsal API
+
+`POST /api/rehearsal` accepts an existing, short-lived Supabase access token from a Studio session as an Authorization bearer token. The API uses the Studio publishable key, authenticates the caller with Supabase, and forwards the caller's token so the existing examination and storage policies apply. Apply migration `002-clean-rehearsal.sql` if it has not already been applied.
+
+| Operation | JSON fields in addition to `operation` and `examinationId` | Access |
+| --- | --- | --- |
+| `status` | None | Examination participants. Reports role, phase and whether both clean checkpoint objects exist. |
+| `publish` | `expectedSha256`, `databaseBase64` | Owner. Creates the draft rehearsal checkpoint at `REHEARSAL-01/CLEAN`. An identical completed upload can be verified again. |
+| `verify` | `expectedSha256` | Examination participants. Reads and checks the manifest and database bytes. |
+
+Use the independent Annex A digest as `expectedSha256`. Publish accepts a SQLite file up to 1 MiB. If a transfer is interrupted, retry with the same bytes and digest. This endpoint covers the clean rehearsal checkpoint. Formal A–D publication continues through the existing frozen examination workflow.
+
+For CLI access, provide the Studio origin in `TS_STUDIO_URL` and the existing session token in `TS_STUDIO_ACCESS_TOKEN` through the local secret environment. Keep tokens out of chat, files and command arguments.
+
+```sh
+node scripts/studio-rehearsal.mjs status EXAMINATION_UUID
+node scripts/studio-rehearsal.mjs publish EXAMINATION_UUID ANNEX_A_SHA256 clean.sqlite
+node scripts/studio-rehearsal.mjs verify EXAMINATION_UUID ANNEX_A_SHA256
+node --test tests/test-rehearsal.mjs
+```
+
+A successful publish includes a verified readback under the caller's account. The independent reviewer verifies using their own session and records their own acknowledgment. To use this interface from an agent session, deploy it and provide that session with authorized HTTPS access and a Studio session token through its secret configuration.
