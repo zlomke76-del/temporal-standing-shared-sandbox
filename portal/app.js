@@ -15,7 +15,12 @@ async function loadExams(){rows=await rest('ts_examinations','?select=id,title,s
 async function openExam(row){generation++;exam=row;$('workspace-nav').hidden=false;$('exam-title').textContent=row.title;$('role-label').textContent=row.owner_id===user.id?'Examination owner · Evidence publisher':'Independent reviewer · Read-only evidence';$('scope-view').textContent=row.scope||'No scope has been recorded.';$('exam-id').textContent=row.id;$('manage').hidden=row.owner_id!==user.id;$('reviewer-info').hidden=row.owner_id===user.id;$('invite-email').value='';$('members').replaceChildren();$('items').replaceChildren();section('overview');await loadLifecycle();}
 async function list(prefix){let all=[],offset=0;while(true){const part=await req(`/storage/v1/object/list/${bucket}`,{method:'POST',headers:jsonHeaders,body:JSON.stringify({prefix,limit:100,offset,sortBy:{column:'name',order:'asc'}})}).then(r=>r.json());all.push(...part);if(part.length<100)return all;offset+=100;}}
 async function download(path,run,name){const get=async n=>req(`/storage/v1/object/authenticated/${bucket}/${path}/${encodeURIComponent(n)}`).then(r=>r.arrayBuffer());const manifest=await get('SHA256SUMS'),lines=new TextDecoder().decode(manifest).trim().split('\n'),blobs=[],seen=new Set();for(const line of lines){const m=line.match(/^([a-f0-9]{64})  ([\w.-]+)$/);if(!m||m[2]==='.'||m[2]==='..'||m[2]==='SHA256SUMS'||seen.has(m[2]))throw Error('Invalid manifest');seen.add(m[2]);const bytes=await get(m[2]);const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');if(digest!==m[1])throw Error(`Digest mismatch: ${m[2]}`);blobs.push([m[2],bytes]);}blobs.push(['SHA256SUMS',manifest]);for(const [filename,bytes] of blobs){const a=node('a');a.href=URL.createObjectURL(new Blob([bytes]));a.download=`${run}-${name}-${filename}`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}status('All listed file digests matched. Your browser may ask to allow multiple downloads.');}
-async function refresh(){if(!exam)return;const selected=exam.id,epoch=generation,el=$('items');el.replaceChildren(node('p','muted','Loading published checkpoints…'));const cards=[];for(const run of ['A','B','C','D']){const card=node('article','run'),h=node('h3');h.append(node('span','run-id',run),node('span','','Run '+run));card.append(h);let count=0;for(const item of await list(`${selected}/${run}`)){if(item.id!==null||!(/^[\w-]{1,80}$/.test(item.name)))continue;const path=`${selected}/${run}/${item.name}`,files=await list(path);if(!files.some(f=>f.name==='SHA256SUMS'))continue;count++;const row=node('div','checkpoint'),b=node('button','secondary','Download & verify ↓');b.onclick=()=>action(b,()=>download(path,run,item.name));row.append(node('strong','',item.name),b);card.append(row);}if(!count)card.append(node('p','','No published checkpoints.'));cards.push(card);}if(epoch===generation&&exam?.id===selected)el.replaceChildren(...cards);}
+async function refresh(){if(!exam)return;$('clean-rehearsal').hidden=true;const selected=exam.id,epoch=generation,el=$('items');el.replaceChildren(node('p','muted','Loading published checkpoints…'));const cards=[];for(const run of ['REHEARSAL-01','A','B','C','D']){const card=node('article','run'),h=node('h3');h.append(node('span','run-id',run),node('span','',run==='REHEARSAL-01'?'Reviewer access rehearsal':'Run '+run));card.append(h);let count=0;for(const item of await list(`${selected}/${run}`)){if(item.id!==null||!(/^[\w-]{1,80}$/.test(item.name))||(run==='REHEARSAL-01'&&item.name!=='CLEAN'))continue;const path=`${selected}/${run}/${item.name}`,files=await list(path);if(!files.some(f=>f.name==='SHA256SUMS'))continue;count++;const row=node('div','checkpoint'),b=node('button','secondary','Download & verify ↓');b.onclick=()=>action(b,()=>download(path,run,item.name));row.append(node('strong','',item.name),b);card.append(row);}if(!count)card.append(node('p','','No published checkpoints.'));cards.push(card);}const canRehearse=rows.find(row=>row.id===selected)?.owner_id===user.id
+  && (await lifecycle(selected,'read')).phase==='draft';
+if(epoch===generation&&exam?.id===selected){
+  el.replaceChildren(...cards);
+  $('clean-rehearsal').hidden=!canRehearse;
+}}
 async function members(){if(!exam||exam.owner_id!==user.id)return;const selected=exam.id,epoch=generation,el=$('members');el.replaceChildren(node('p','muted','Loading reviewer access…'));const data=await rest('ts_members',`?examination_id=eq.${selected}&select=email`).then(r=>r.json());if(epoch!==generation||exam?.id!==selected)return;el.replaceChildren();if(!data.length){el.append(empty('No reviewers authorized','Add a verified email above to grant scoped read access.'));return;}for(const row of data){const li=node('div','member'),b=node('button','quiet','Revoke access');b.onclick=()=>action(b,async()=>{if(!confirm('Revoke access for '+row.email+'?'))return;await lifecycle(selected,'revoke',{email:row.email});await members();status('Reviewer access revoked. Previously downloaded copies remain outside portal control.');});const resend=node('button','secondary','Send invitation');resend.onclick=()=>action(resend,async()=>status(await sendInvite(selected,row.email)));li.append(node('span','',row.email),resend,b);el.append(li);}}
 $('nav-home').onclick=home;$('back-home').onclick=home;
 for(const b of document.querySelectorAll('[data-section]'))b.onclick=()=>action(b,async()=>{if(!exam)return;const name=b.dataset.section;section(name);if(name==='participants')await members();if(name==='evidence')await refresh();if(name==='overview'||name==='findings')await loadLifecycle();});
@@ -265,3 +270,40 @@ async function loadLifecycle() {
     overview.append(detail);
   }
 }
+
+$('clean-rehearsal').onsubmit = event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  action(event.submitter || form.querySelector('button'), async () => {
+    const selected = exam;
+    if (!selected || selected.owner_id !== user.id) throw Error('Examination owner required.');
+    const file = $('clean-file').files[0];
+    const expected = $('clean-sha').value.toLowerCase();
+    if (!file || file.name !== 'clean.sqlite') throw Error('Choose clean.sqlite.');
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())),
+      byte => byte.toString(16).padStart(2, '0')).join('');
+    if (digest !== expected) throw Error('The file digest differs from Annex A.');
+
+    const prefix = `${selected.id}/REHEARSAL-01/CLEAN`;
+    const existing = await list(prefix);
+    if (existing.some(item => item.name === 'SHA256SUMS')) throw Error('The clean snapshot is already published.');
+    const put = (name, body) => req(`/storage/v1/object/${bucket}/${prefix}/${name}`, {
+      method: 'POST', body, headers: { 'Content-Type': 'application/octet-stream', 'x-upsert': 'false' },
+    });
+    if (existing.some(item => item.name === 'clean.sqlite')) {
+      const stored = await req(`/storage/v1/object/authenticated/${bucket}/${prefix}/clean.sqlite`)
+        .then(response => response.arrayBuffer());
+      const existingDigest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', stored)),
+        byte => byte.toString(16).padStart(2, '0')).join('');
+      if (existingDigest !== digest) throw Error('The incomplete upload contains a different snapshot.');
+    } else {
+      await put('clean.sqlite', file);
+    }
+    await put('SHA256SUMS', `${digest}  clean.sqlite\n`);
+    if (exam?.id === selected.id) {
+      form.reset();
+      await refresh();
+      status('Clean snapshot published. The reviewer can now download and verify it.');
+    }
+  });
+};
